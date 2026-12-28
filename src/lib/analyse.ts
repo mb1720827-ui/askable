@@ -33,6 +33,9 @@ export type Source = { url: string; html: string; robotsHeader?: string };
 
 type Json = Record<string, unknown>;
 
+/** Longest piece of text a pattern may search, so a hostile page cannot stall the server. */
+const MAX_TEXT = 3000;
+
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string, max = 200) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 const str = (v: unknown): string =>
@@ -93,7 +96,7 @@ function read(source: Source): Read {
   const data = jsonLd(root);
   for (const el of root.querySelectorAll("script,style,noscript,template,svg,iframe")) el.remove();
   const body = root.querySelector("body") ?? root;
-  return { url: source.url, root, data, lines: body.structuredText.split("\n").map(tidy).filter(Boolean) };
+  return { url: source.url, root, data, lines: body.structuredText.split("\n").map((l) => tidy(l).slice(0, MAX_TEXT)).filter(Boolean) };
 }
 
 const attr = (root: HTMLElement, selector: string, name: string) => tidy(root.querySelector(selector)?.getAttribute(name) ?? "");
@@ -123,7 +126,7 @@ function line(p: Read, patterns: RegExp[]): string {
 }
 
 const questionsOn = (p: Read) => [
-  ...new Set(p.root.querySelectorAll("h1,h2,h3,h4,h5,h6,summary,dt,button").map((el) => tidy(el.text)).filter((t) => /\w.*\?$/.test(t) && t.length < 200)),
+  ...new Set(p.root.querySelectorAll("h1,h2,h3,h4,h5,h6,summary,dt,button").map((el) => tidy(el.text)).filter((t) => t.length > 5 && t.length < 200 && t.endsWith("?"))),
 ];
 
 export function hiddenReason(root: HTMLElement, header = ""): string | null {
@@ -147,13 +150,15 @@ export function analyse(sources: Source[], robots: string): Report {
   const phoneMarkup = fromMarkup((o) => str(o.telephone));
   const phone =
     phoneMarkup ??
-    first(pages, (p) => decode(attr(p.root, 'a[href^="tel:"]', "href").slice(4)).match(/.*(?:\d.*){7}/)?.[0] ?? "") ??
+    first(pages, (p) => {
+      const tel = decode(attr(p.root, 'a[href^="tel:"]', "href").slice(4, 100));
+      return tel.replace(/\D/g, "").length >= 7 ? tel : "";
+    }) ??
     first(pages, (p) => p.lines.map((l) => PHONE.exec(l)?.[0]).find(Boolean) ?? "");
   const email = first(pages, (p) => decode(attr(p.root, 'a[href^="mailto:"]', "href").slice(7).split("?")[0]));
   const whatsapp = first(pages, (p) => (p.root.querySelector('a[href*="wa.me/"],a[href*="api.whatsapp.com/"]') ? "WhatsApp link" : ""));
-  const description =
-    first([home], (p) => metaContent(p.root, "description") || metaContent(p.root, "og:description")) ??
-    first([home], (p) => p.lines.find((l) => l.split(" ").length >= 8) ?? "");
+  const about =
+    metaContent(home.root, "description") || metaContent(home.root, "og:description") || (home.lines.find((l) => l.split(" ").length >= 8) ?? "");
 
   const faqPage = pages.find((p) => questionsOn(p).length >= 2);
   const markedUp = pages.flatMap((p) => p.data.filter((o) => str(o["@type"]) === "Question" && str(o.name)).map((o) => ({ text: str(o.name), page: p.url })));
@@ -164,11 +169,14 @@ export function analyse(sources: Source[], robots: string): Report {
       : null;
 
   const answers: Answer[] = [
-    { id: "what", question: "What do they do?", found: description, tip: "Say what you do and who it is for in one plain sentence near the top of your home page." },
+    { id: "what", question: "What do they do?", found: about ? { text: clip(about), page: home.url } : null, tip: "Say what you do and who it is for in one plain sentence near the top of your home page." },
     {
       id: "where",
       question: "Where are they?",
-      found: address ?? first(pages, (p) => tidy(p.root.querySelector("address")?.text ?? "").match(/.*\d.*/)?.[0] ?? "") ?? first(pages, (p) => line(p, [STREET])),
+      found: address ?? first(pages, (p) => {
+          const text = tidy(p.root.querySelector("address")?.text ?? "");
+          return /\d/.test(text) ? text : "";
+        }) ?? first(pages, (p) => line(p, [STREET])),
       tip: "Write your full street address and city as text, not only on a map or in a picture.",
     },
     { id: "open", question: "When are they open?", found: hours ?? first(pages, (p) => line(p, HOURS)), tip: "List your opening days and times as text, for example Monday to Friday, 9:00 am to 6:00 pm." },
@@ -207,7 +215,7 @@ export function analyse(sources: Source[], robots: string): Report {
   const title = tidy(home.root.querySelector("title")?.text ?? "");
   const facts: Facts = {
     name: fromMarkup((o) => str(o.name))?.text || metaContent(home.root, "og:site_name") || title.split(/ [|–—-] |: /)[0],
-    description: description?.text ?? "",
+    description: about,
     phone: phone?.text ?? "",
     email: email?.text ?? "",
     street: place.street,

@@ -28,9 +28,9 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4, node-html-parser, Vitest. The 
 - [x] 2. Safe page fetching, with tests
 - [x] 3. Reading robots.txt, pages and markup, and scoring, with tests
 - [x] 4. Writing the fixes, with tests
-- [ ] 5. Home and report screens
-- [ ] 6. Every main feature tested in a real browser, phone size, with real sites
-- [ ] 7. README
+- [x] 5. Home and report screens
+- [x] 6. Every main feature tested in a real browser, phone size, with real sites
+- [x] 7. README
 - [ ] 8. Deployed to Vercel and checked live
 
 ## Facts used, and where they come from (read 28 December 2026)
@@ -48,6 +48,8 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4, node-html-parser, Vitest. The 
 - Training crawlers such as `GPTBot` are not scored: blocking them does not remove a site from AI search.
 - Answers are found with fixed rules, not an AI model, so checks are free and text shown is always from the site.
 - The server only connects to public IPv4 addresses on the normal web ports, and checks this on every redirect.
+- Pages are capped at 2 MB unpacked, and one visitor gets 10 checks a minute.
+- Design: customer questions in large type, with the words found on the site marked like highlighter pen and a dashed box where the answer is missing.
 
 ## Needs Temi
 

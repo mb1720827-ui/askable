@@ -1,3 +1,6 @@
+/** RFC 9309 asks crawlers to read at least the first 500 KiB. */
+const MAX_CHARS = 512_000;
+
 type Rule = { allow: boolean; path: string };
 
 /** The rules that apply to one crawler (RFC 9309): its own groups if it has any, otherwise the * groups. */
@@ -5,25 +8,26 @@ function rulesFor(robots: string, bot: string): Rule[] {
   const own: Rule[] = [];
   const any: Rule[] = [];
   let named = false;
-  let agents: string[] = [];
+  let mine = false;
+  let everyone = false;
   let inRules = false;
-  for (const line of robots.split(/\r\n|\r|\n/)) {
+  for (const line of robots.slice(0, MAX_CHARS).split(/\r\n|\r|\n/)) {
     const [, key, value] = /^\s*([a-z-]+)\s*:\s*([^#]*)/i.exec(line) ?? [];
     if (!key) continue;
     const field = key.toLowerCase();
     if (field === "user-agent") {
-      if (inRules) agents = [];
+      if (inRules) mine = everyone = false;
       inRules = false;
       const agent = value.trim().toLowerCase();
-      agents.push(agent);
-      if (agent === bot.toLowerCase()) named = true;
+      if (agent === bot.toLowerCase()) mine = named = true;
+      if (agent === "*") everyone = true;
     } else if (field === "allow" || field === "disallow") {
       inRules = true;
       const path = value.trim();
       if (!path) continue;
       const rule = { allow: field === "allow", path };
-      if (agents.includes(bot.toLowerCase())) own.push(rule);
-      if (agents.includes("*")) any.push(rule);
+      if (mine) own.push(rule);
+      if (everyone) any.push(rule);
     }
   }
   return named ? own : any;

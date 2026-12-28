@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 /** An error whose message is written for the person using the app. */
 export class CheckError extends Error {}
 
-const MAX_BYTES = 2_000_000;
+export const MAX_BYTES = 2_000_000;
 const MAX_REDIRECTS = 5;
 
 // Every IPv4 range that is not the public internet (IANA special-purpose registry).
@@ -85,14 +85,20 @@ function request(url: URL, signal: AbortSignal): Promise<Page> {
           }
           resolve({ url: url.href, status: res.statusCode ?? 0, headers: res.headers, body: decoder.decode(Buffer.concat(chunks)) });
         };
-        stream.on("data", (chunk: Buffer) => {
-          chunks.push(chunk);
+        const take = (chunk: Buffer) => {
+          chunks.push(chunk.subarray(0, MAX_BYTES - size));
           size += chunk.length;
-          if (size > MAX_BYTES) {
-            finish();
-            req.destroy();
+          if (size < MAX_BYTES) return;
+          // Stop unpacking at once, so a small file cannot unpack into a huge one.
+          stream.off("data", take);
+          if (unzip) {
+            res.unpipe(unzip);
+            unzip.destroy();
           }
-        });
+          finish();
+          req.destroy();
+        };
+        stream.on("data", take);
         stream.on("end", finish);
         stream.on("error", reject);
         res.on("error", reject);

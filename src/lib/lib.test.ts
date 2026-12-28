@@ -1,8 +1,12 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { analyse, usefulLinks } from "./analyse";
 import { checkSite } from "./check";
-import { isPublicIp, parseSite } from "./fetch-page";
+import { MAX_BYTES, fetchPage, isPublicIp, parseSite } from "./fetch-page";
 import { businessMarkup, faqHtml, questions, robotsLines, type Kit } from "./kit";
+import { allowCheck } from "./limit";
 import { isAllowed } from "./robots";
 
 describe("addresses", () => {
@@ -113,6 +117,12 @@ describe("reading a site", () => {
     expect(r.answers.every((a) => a.found === null)).toBe(true);
     expect(r.readable).toBe(false);
   });
+  it("shortens long text on screen but not in the fixes", () => {
+    const long = "We fix cars. ".repeat(30).trim();
+    const report = analyse([page("", `<meta name="description" content="${long}">`)], "");
+    expect(report.answers[0].found?.text).toMatch(/…$/);
+    expect(report.facts.description).toBe(long);
+  });
   it("sees pages that are hidden from search", () => {
     expect(analyse([page("", '<meta name="robots" content="NOINDEX, follow">')], "").hidden).toBe("noindex");
     expect(analyse([{ ...page(""), robotsHeader: "nosnippet" }], "").hidden).toBe("nosnippet");
@@ -121,6 +131,55 @@ describe("reading a site", () => {
   it("picks one useful page of each kind, on the same site", () => {
     const html = '<a href="/contact">C</a><a href="/contact-2">C</a><a href="/faq#x">F</a><a href="/pricing">P</a><a href="/about">A</a><a href="https://other.com/faq">O</a><a href="/menu.pdf">M</a><a href="mailto:a@b.c">contact</a>';
     expect(usefulLinks({ url: "https://shop.ng/", html })).toEqual(["https://shop.ng/contact", "https://shop.ng/faq", "https://shop.ng/pricing", "https://shop.ng/about"]);
+  });
+});
+
+describe("limit", () => {
+  it("stops a burst from one visitor, not from others, and resets", () => {
+    for (let i = 0; i < 10; i++) expect(allowCheck("a", 1000)).toBe(true);
+    expect(allowCheck("a", 1000)).toBe(false);
+    expect(allowCheck("b", 1000)).toBe(true);
+    expect(allowCheck("a", 62_000)).toBe(true);
+  });
+});
+
+describe("hostile sites", () => {
+  const big = 1_900_000;
+  it.each([
+    ["digits", `<p>${"1".repeat(big)}</p>`],
+    ["words", `<p>${"12 Aa ".repeat(big / 6)}</p>`],
+    ["days", `<p>${"mon ".repeat(big / 4)}</p>`],
+    ["phone link", `<a href="tel:${"1a".repeat(big / 2)}">x</a>`],
+    ["address", `<address>${"a ".repeat(big / 2)}</address>`],
+    ["question", `<h2>${"a".repeat(big)}</h2>`],
+    ["open tags", "<div>".repeat(big / 5)],
+    ["many links", '<a href="/contact">c</a>'.repeat(big / 24)],
+    ["broken tags", "<".repeat(big)],
+    ["open comments", "<!--".repeat(big / 4)],
+    ["deep JSON", `<script type="application/ld+json">${"[".repeat(big / 2)}${"]".repeat(big / 2)}</script>`],
+  ])("handles %s without stalling or crashing", (_, html) => {
+    const start = performance.now();
+    analyse([page(html)], "");
+    usefulLinks(page(html));
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+  it("reads a robots.txt with endless crawler names quickly", () => {
+    const start = performance.now();
+    isAllowed("User-agent: a\n".repeat(60_000) + "Disallow: /x\n".repeat(60_000), "Bingbot", "/");
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
+describe("unpacking", () => {
+  it("stops a small file that unpacks into a huge one", async () => {
+    const bomb = gzipSync(Buffer.alloc(200_000_000, "a"));
+    const server = createServer((_, res) => res.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(bomb));
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    // An IP address skips the name lookup, so this reaches the test server. parseSite refuses IP addresses for real input.
+    const got = await fetchPage(new URL(`http://127.0.0.1:${port}/`), AbortSignal.timeout(10_000));
+    server.close();
+    expect(got.body).toHaveLength(MAX_BYTES);
   });
 });
 
