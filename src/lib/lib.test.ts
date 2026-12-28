@@ -148,7 +148,9 @@ describe("hostile sites", () => {
   it.each([
     ["digits", `<p>${"1".repeat(big)}</p>`],
     ["words", `<p>${"12 Aa ".repeat(big / 6)}</p>`],
-    ["days", `<p>${"mon ".repeat(big / 4)}</p>`],
+    ["price lines", `<p>$${"1".repeat(2900)}bn</p>`.repeat(big / 2910)],
+    ["street lines", `<p>${"1 A ".repeat(700)}</p>`.repeat(big / 2810)],
+    ["days",`<p>${"mon ".repeat(big / 4)}</p>`],
     ["phone link", `<a href="tel:${"1a".repeat(big / 2)}">x</a>`],
     ["address", `<address>${"a ".repeat(big / 2)}</address>`],
     ["question", `<h2>${"a".repeat(big)}</h2>`],

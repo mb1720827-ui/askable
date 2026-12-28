@@ -35,6 +35,8 @@ type Json = Record<string, unknown>;
 
 /** Longest piece of text a pattern may search, so a hostile page cannot stall the server. */
 const MAX_TEXT = 3000;
+/** Most text read from one page. */
+const MAX_PAGE_TEXT = 200_000;
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string, max = 200) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -87,7 +89,7 @@ const STREET =
   // Street names start with a capital, which keeps out text such as "36 Hours on St. Kitts".
   /\b\d+[A-Za-z]?,? (?:[A-Z][\w'.-]*,? ){1,5}(?:Street|STREET|St|Road|ROAD|Rd|Avenue|AVENUE|Ave|Close|CLOSE|Crescent|CRESCENT|Cres|Way|WAY|Lane|LANE|Drive|DRIVE|Boulevard|Blvd|Expressway|Highway|Plaza|Estate|Square|Court)\b(?!\. [A-Z])/;
 const PHONE = /(?:\+|\b0)\d(?:[ ().-]{0,2}\d){8,13}\b/;
-const PRICE = /(?:₦|\bNGN ?|\$|£|€|\bGH₵ ?|\bKES ?|\bUSD ?)\d[\d,]*(?:\.\d+)?(?![\d.,]*\d)(?! ?(?:[bt]r?n|[bmt]r?illion|[MmBb]|million)\b)|\b(?:N|₦)\d{1,3}(?:,\d{3})+\b/;
+const PRICE = /(?:₦|\bNGN ?|\$|£|€|\bGH₵ ?|\bKES ?|\bUSD ?)\d[\d,]{0,14}(?:\.\d{1,4})?(?![\d.,]{0,20}\d)(?! ?(?:[bt]r?n|[bmt]r?illion|[MmBb]|million)\b)|\b(?:N|₦)\d{1,3}(?:,\d{3})+\b/;
 
 type Read = { url: string; root: HTMLElement; lines: string[]; data: Json[] };
 
@@ -96,7 +98,7 @@ function read(source: Source): Read {
   const data = jsonLd(root);
   for (const el of root.querySelectorAll("script,style,noscript,template,svg,iframe")) el.remove();
   const body = root.querySelector("body") ?? root;
-  return { url: source.url, root, data, lines: body.structuredText.split("\n").map((l) => tidy(l).slice(0, MAX_TEXT)).filter(Boolean) };
+  return { url: source.url, root, data, lines: body.structuredText.slice(0, MAX_PAGE_TEXT).split("\n").map((l) => tidy(l).slice(0, MAX_TEXT)).filter(Boolean) };
 }
 
 const attr = (root: HTMLElement, selector: string, name: string) => tidy(root.querySelector(selector)?.getAttribute(name) ?? "");
