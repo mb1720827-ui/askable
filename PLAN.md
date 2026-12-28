@@ -53,5 +53,4 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4, node-html-parser, Vitest. The 
 
 ## Needs Temi
 
-- Decide whether the GitHub repository should be public. It is private for now.
 - Try the app once on a real phone.
