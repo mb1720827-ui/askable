@@ -31,7 +31,7 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4, node-html-parser, Vitest. The 
 - [x] 5. Home and report screens
 - [x] 6. Every main feature tested in a real browser, phone size, with real sites
 - [x] 7. README
-- [ ] 8. Deployed to Vercel and checked live
+- [x] 8. Deployed to Vercel and checked live: https://askable-amber.vercel.app
 
 ## Facts used, and where they come from (read 28 December 2026)
 
@@ -53,4 +53,5 @@ Next.js 16, React 19, TypeScript, Tailwind CSS 4, node-html-parser, Vitest. The 
 
 ## Needs Temi
 
-(filled in at the end)
+- Decide whether the GitHub repository should be public. It is private for now.
+- Try the app once on a real phone.

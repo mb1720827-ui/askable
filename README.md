@@ -1,5 +1,7 @@
 # Askable
 
+Live: https://askable-amber.vercel.app
+
 Can AI answer questions about your business? Paste a website address. Askable looks for the answers customers ask ChatGPT, Claude and Google for, shows the gaps, and writes the missing parts.
 
 - Six customer questions, each with the words found on your site or a gap to fill.
