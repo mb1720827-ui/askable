@@ -4,8 +4,17 @@ import { CheckError, fetchPage, parseSite, type Page } from "./fetch-page";
 const isHtml = (p: Page) => /html/i.test(p.headers["content-type"] ?? "text/html");
 const toSource = (p: Page): Source => ({ url: p.url, html: p.body, robotsHeader: [p.headers["x-robots-tag"]].flat().join(",") });
 
+// These pages belong to the platform. They show a sign-in page to visitors, so a report would describe the platform.
+const SOCIAL = ["instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com", "threads.net", "threads.com", "linkedin.com", "youtube.com", "youtu.be", "wa.me", "whatsapp.com", "t.me", "snapchat.com"];
+
+function refuseSocial(host: string) {
+  if (SOCIAL.some((s) => host === s || host.endsWith(`.${s}`)))
+    throw new CheckError("That is a social media page. Askable checks a business's own website, so enter that address instead.");
+}
+
 async function home(input: string): Promise<Page> {
   const url = parseSite(input);
+  refuseSocial(url.hostname);
   const signal = AbortSignal.timeout(15_000);
   try {
     return await fetchPage(url, signal);
@@ -31,6 +40,7 @@ function explain(error: unknown): string {
 export async function checkSite(input: string): Promise<{ report: Report } | { error: string }> {
   try {
     const page = await home(input);
+    refuseSocial(new URL(page.url).hostname); // short links can lead to one
     if (page.status === 401 || page.status === 403 || page.status === 429)
       return { error: `The site refused to show its page to Askable (error ${page.status}). It may be refusing AI crawlers too. Ask whoever hosts it about bot protection.` };
     if (page.status >= 400) return { error: `The site answered with error ${page.status}, so there was no page to read.` };

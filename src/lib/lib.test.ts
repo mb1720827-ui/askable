@@ -23,6 +23,9 @@ describe("addresses", () => {
       expect(isPublicIp(ip)).toBe(false);
     expect(isPublicIp("93.184.215.14")).toBe(true);
   });
+  it.each(["instagram.com/mamasade", "https://m.facebook.com/shop", "wa.me/2348000000000", "X.com/shop"])("asks for a real website instead of %s", async (input) =>
+    expect(await checkSite(input)).toEqual({ error: expect.stringContaining("social media") }),
+  );
   it("refuses a public name that points at this computer", async () => {
     // localtest.me resolves to 127.0.0.1. Offline, the lookup fails, which gives the same answer.
     expect(await checkSite("http://localtest.me")).toEqual({ error: expect.stringContaining("No website was found") });
